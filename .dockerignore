@@ -1,0 +1,9 @@
+node_modules
+.terraform
+terraform
+test
+.envrc
+.env
+Article.md
+*.md
+.git

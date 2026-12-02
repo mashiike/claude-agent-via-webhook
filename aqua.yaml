@@ -1,0 +1,8 @@
+---
+registries:
+  - type: standard
+    ref: v4.596.0 # renovate: depName=aquaproj/aqua-registry
+packages:
+  - name: hashicorp/terraform@v1.17.2
+  - name: fujiwara/lambroll@v1.6.1
+  - name: go-task/task@v3.55.0

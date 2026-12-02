@@ -1,0 +1,13 @@
+export SLACK_BOT_TOKEN="<SlackのBOT Token>"
+export MACKEREL_APIKEY="<MackerelのAPI Key>"
+export WEBHOOK_BASIC_USER="<Basic認証のuser>"
+export WEBHOOK_BASIC_SECRET="<Basic認証のsecret>"
+
+export TF_VAR_slack_channel_id="<投稿先のSlackチャンネルID>"
+export TF_VAR_anthropic_federation_rule_id="<Claude Platformのfederation rule ID>"
+export TF_VAR_anthropic_organization_id="<Claude Platformのorganization ID>"
+# federation rule の設定によっては必要
+export TF_VAR_anthropic_service_account_id=""
+export TF_VAR_anthropic_workspace_id=""
+# 未設定なら claude-sonnet-5-5
+export TF_VAR_claude_model=""

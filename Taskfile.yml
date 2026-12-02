@@ -1,0 +1,98 @@
+version: "3"
+
+vars:
+  TFSTATE: terraform/terraform.tfstate
+  LAMBROLL: lambroll --function function.jsonnet --tfstate {{.TFSTATE}}
+
+tasks:
+  install:
+    desc: Node.js の依存をインストールする
+    cmds:
+      - npm ci
+    status:
+      - test -d node_modules
+
+  check:
+    desc: 型チェックとテストを走らせる
+    deps: [install]
+    cmds:
+      - npm run typecheck
+      - npm test
+
+  serve:
+    desc: ハンドラーを手元の HTTP サーバーとして動かす（http://localhost:8080/webhook）
+    deps: [install]
+    cmds:
+      - npm run serve
+
+  terraform:init:
+    desc: Terraform を初期化する
+    dir: terraform
+    cmds:
+      - terraform init
+
+  terraform:plan:
+    desc: Terraform の差分を見る
+    dir: terraform
+    preconditions: &terraform_inputs
+      - sh: test -n "$TF_VAR_slack_channel_id" && test -n "$TF_VAR_anthropic_federation_rule_id" && test -n "$TF_VAR_anthropic_organization_id"
+        msg: TF_VAR_slack_channel_id・TF_VAR_anthropic_federation_rule_id・TF_VAR_anthropic_organization_id を設定してください（.envrc.example を参照）
+      - sh: test -n "$SLACK_BOT_TOKEN" && test -n "$MACKEREL_APIKEY" && test -n "$WEBHOOK_BASIC_USER" && test -n "$WEBHOOK_BASIC_SECRET"
+        msg: SLACK_BOT_TOKEN・MACKEREL_APIKEY・WEBHOOK_BASIC_USER・WEBHOOK_BASIC_SECRET を設定してください（.envrc.example を参照）
+    cmds:
+      - |
+        TF_VAR_slack_bot_token="$SLACK_BOT_TOKEN" TF_VAR_mackerel_apikey="$MACKEREL_APIKEY" \
+        TF_VAR_webhook_basic_user="$WEBHOOK_BASIC_USER" TF_VAR_webhook_basic_secret="$WEBHOOK_BASIC_SECRET" \
+        terraform plan
+
+  terraform:apply:
+    desc: "【AWS・Mackerel に反映する】ECR・IAM・SSM パラメータ・仮の Lambda・Function URL・Mackerel のデモ設定を作る"
+    dir: terraform
+    preconditions: *terraform_inputs
+    cmds:
+      - |
+        TF_VAR_slack_bot_token="$SLACK_BOT_TOKEN" TF_VAR_mackerel_apikey="$MACKEREL_APIKEY" \
+        TF_VAR_webhook_basic_user="$WEBHOOK_BASIC_USER" TF_VAR_webhook_basic_secret="$WEBHOOK_BASIC_SECRET" \
+        terraform apply
+
+  image:push:
+    desc: "【ECR に push する】Lambda のイメージを linux/arm64 でビルドし、IMAGE_TAG で push する"
+    requires:
+      vars: [IMAGE_TAG]
+    vars:
+      REPOSITORY:
+        sh: terraform -chdir=terraform output -raw ecr_repository_url
+    cmds:
+      - aws ecr get-login-password | docker login --username AWS --password-stdin {{splitList "/" .REPOSITORY | first}}
+      - docker build --platform linux/arm64 --provenance=false -t {{.REPOSITORY}}:{{.IMAGE_TAG}} .
+      - docker push {{.REPOSITORY}}:{{.IMAGE_TAG}}
+
+  deploy:
+    desc: "【Lambda を更新する】イメージを push し、lambroll で Lambda 本体をデプロイする"
+    vars:
+      IMAGE_TAG:
+        sh: date -u +%Y%m%d%H%M%S
+    preconditions:
+      - sh: test -f {{.TFSTATE}}
+        msg: terraform/terraform.tfstate がありません。先に task terraform:apply を実行してください
+    cmds:
+      - task: image:push
+        vars: { IMAGE_TAG: "{{.IMAGE_TAG}}" }
+      - IMAGE_TAG={{.IMAGE_TAG}} {{.LAMBROLL}} deploy
+
+  logs:
+    desc: Lambda のログを追いかける
+    cmds:
+      - aws logs tail /aws/lambda/claude-agent-via-webhook --follow --format short
+
+  demo:alert:
+    desc: エラー率を跳ね上げたデモ用メトリックを投稿し、デモの監視ルールにアラートを上げさせる
+    deps: [install]
+    cmds:
+      - npm run demo-metrics
+
+  demo:recover:
+    desc: 平常値のデモ用メトリックを投稿し、アラートを閉じさせる
+    deps: [install]
+    cmds:
+      - npm run demo-metrics -- --recover
