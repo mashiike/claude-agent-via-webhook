@@ -2,7 +2,7 @@
 
 Mackerel のアラートが鳴ったら、AWS Lambda 上の Claude Agent SDK のエージェントが Mackerel MCP Server でアラートの一次調査をして、結果を Slack の指定チャンネルに投稿する PoC です。
 
-「何かしらのアラートを表す Webhook を受けて、AI エージェントが MCP ツールを使って一次調査する」の一例です。OSS として使ってもらうものではなく、各自の環境に合わせて作り直すときの叩き台として公開しています。
+「何かしらのアラートを表す Webhook を受けて、AI エージェントが MCP ツールを使って一次調査する」の一例です。各自の環境に合わせて作り直すときの叩き台として公開しています。ライセンスは [MIT](LICENSE) です。
 
 ```
 Mackerel ──(alert webhook, Basic 認証)──▶ Lambda Function URL
